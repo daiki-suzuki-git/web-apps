@@ -118,20 +118,14 @@ function render() {
   if (!busy && game.status === 'playing') $('status').textContent = `${player.name}の番`;
 }
 
-function describe(coins) {
-  return COINS.filter((c) => coins[c.value]).map((c) => `${c.label}×${coins[c.value]}`).join('　');
-}
-
 async function play(coins) {
   const id = session;
   const before = game;
   const rough = roughness(toCoreAim());
   const { state, steps, overflowed } = dropCoins(before, coins, toCoreAim());
-  const { name } = before.players[before.current];
   busy = true;
   chosen = {};
   render();
-  $('status').textContent = `${name}：${describe(coins)}`;
 
   const gap = steps.length > 4 ? 0.3 : 0.6;
   await Promise.all(steps.map(async (step, i) => {
@@ -230,6 +224,11 @@ function toTitle() {
 }
 
 enableAudioOn(document);
+// 上の名前や見出しの高さを伝え、コップと硬貨が重ならないようにする
+new ResizeObserver(() => {
+  const { offsetTop, offsetHeight } = $('overlay');
+  scene.setTopInset(offsetHeight ? offsetTop + offsetHeight : 0);
+}).observe($('overlay'));
 
 function setPeople(n) {
   people = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, n));

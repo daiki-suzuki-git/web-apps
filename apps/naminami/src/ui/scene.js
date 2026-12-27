@@ -156,6 +156,8 @@ export function createScene(canvas) {
   let wave = 0;
   let waveTarget = 0;
   let spin = 0;
+  let inset = 0; // 画面上部の表示に隠れる高さ (px)
+  let insetTarget = 0;
   let spill = -1; // 溢れ始めてからの秒数。-1 は溢れていない
   let shake = 0;
   let time = 0;
@@ -288,10 +290,14 @@ export function createScene(canvas) {
       spin *= Math.exp(-dt * 4);
     }
     shake = Math.max(0, shake - dt * 1.6);
-    // 縦長でも横長でもコップ全体が入る距離にする
+    inset += (insetTarget - inset) * (1 - Math.exp(-dt * 10));
+    const { clientWidth: w, clientHeight: h } = canvas;
+    // 上の表示を除いた範囲に、敷物から見本の硬貨までが収まる距離にする
+    const visible = Math.max(0.3, (h - inset) / h);
     const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const distance = Math.max(3.2 / half, 1.95 / (half * camera.aspect));
-    const target = new THREE.Vector3(0, 2.4, 0);
+    const distance = Math.max(2.8 / (half * visible), 1.95 / (half * camera.aspect));
+    const target = new THREE.Vector3(0, 1.95, 0);
+    if (w && h) camera.setViewOffset(w, h, 0, -inset / 2, w, h);
     camera.position.set(
       Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * distance,
       target.y + Math.sin(orbit.pitch) * distance,
@@ -364,6 +370,9 @@ export function createScene(canvas) {
       waveTarget = 0;
       spill = -1;
       shake = 0;
+    },
+    setTopInset(px) {
+      insetTarget = px;
     },
     /** 狙いを変える。x, z は -1〜1（z は手前が正）、angle は平ら0〜縦90 */
     setAim(x, z, angle) {

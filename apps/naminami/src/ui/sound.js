@@ -5,9 +5,19 @@ export const setMuted = (value) => { muted = value; };
 
 function unlockAudio() {
   const Audio = window.AudioContext ?? window.webkitAudioContext;
-  if (!ctx && Audio) ctx = new Audio();
+  if (!Audio) return;
+  if (!ctx) {
+    // iPhone では既定だと本体の消音状態に従うため、音楽と同じ扱いにする
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    ctx = new Audio();
+    // 操作の瞬間に何か再生しないと、音の出口が開かない端末がある
+    const silent = ctx.createBufferSource();
+    silent.buffer = ctx.createBuffer(1, 1, 22050);
+    silent.connect(ctx.destination);
+    silent.start(0);
+  }
   // 着信などで止まると、iOS では suspended ではなく interrupted になる
-  if (ctx && ctx.state !== 'running') ctx.resume();
+  if (ctx.state !== 'running') ctx.resume();
 }
 
 /**
