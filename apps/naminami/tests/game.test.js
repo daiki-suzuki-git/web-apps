@@ -21,14 +21,14 @@ const newGame = (n = 2, seed = 1) => createGame({ players: players(n), rng: seed
 const withLimit = (limit, n = 2) => ({ ...newGame(n), limit });
 
 describe('ゲーム開始', () => {
-  it.each([2, 10])('%i人で始められ、全員が同じ財布を持つ', (n) => {
+  it.each([2, 6])('%i人で始められ、全員が同じ財布を持つ', (n) => {
     const g = newGame(n);
     expect(g.players).toHaveLength(n);
     for (const p of g.players) expect(p.wallet).toEqual(createWallet());
     expect(g).toMatchObject({ current: 0, volume: 0, wave: 0, status: 'playing', loser: null });
   });
 
-  it.each([0, 1, 11])('%i人では始められない', (n) => {
+  it.each([0, 1, 7])('%i人では始められない', (n) => {
     expect(() => newGame(n)).toThrow();
   });
 });
@@ -39,7 +39,7 @@ describe('限界値', () => {
     expect(limits.size).toBeGreaterThan(40);
   });
 
-  it.each([2, 10])('%i人でも同じ範囲に収まる', (n) => {
+  it.each([2, 6])('%i人でも同じ範囲に収まる', (n) => {
     for (let seed = 0; seed < 200; seed++) {
       const { limit } = newGame(n, seed);
       expect(limit).toBeGreaterThanOrEqual(LIMIT_RANGE.min);
@@ -194,7 +194,7 @@ describe('水面のヒント', () => {
 });
 
 describe('必ず決着がつく', () => {
-  it.each([2, 5, 10])('%i人でランダムに打っても必ず1人が負ける', (n) => {
+  it.each([2, 4, 6])('%i人でランダムに打っても必ず1人が負ける', (n) => {
     for (let seed = 0; seed < 200; seed++) {
       const rng = seededRng(seed);
       let g = createGame({ players: players(n), rng });
