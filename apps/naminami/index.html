@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#fff3d6" />
+    <meta name="description" content="満タンのコップに順番に硬貨を入れて、あふれさせた人が負け。表面張力の対戦ゲーム。" />
+    <title>なみなみ</title>
+    <link rel="stylesheet" href="/src/ui/style.css" />
+  </head>
+  <body>
+    <div id="stage">
+      <canvas id="scene" aria-label="水で満たされたコップ"></canvas>
+      <header id="hud" hidden>
+        <button id="quit" class="icon-button" aria-label="タイトルに戻る">✕</button>
+        <ol id="players"></ol>
+      </header>
+      <button id="mute" class="icon-button" aria-label="音を消す">♪</button>
+      <p id="status" role="status" aria-live="polite" hidden></p>
+
+      <section id="title">
+        <h1>なみなみ</h1>
+        <p>順番に硬貨を入れて、<br />水をあふれさせた人が負け。</p>
+      </section>
+
+      <section id="result" hidden>
+        <h2 id="result-title"></h2>
+        <p id="result-detail"></p>
+      </section>
+    </div>
+
+    <div id="panel">
+      <div id="title-panel">
+        <button class="primary" data-start="cpu">ひとりで（CPUと対戦）</button>
+        <div class="row">
+          <button data-start="2">2人</button>
+          <button data-start="3">3人</button>
+          <button data-start="4">4人</button>
+        </div>
+        <p class="note">2〜4人は、1台を順番に回して遊びます。</p>
+      </div>
+
+      <div id="play-panel" hidden>
+        <div id="coins" role="group" aria-label="入れる硬貨"></div>
+        <div class="row">
+          <div id="counts" role="group" aria-label="枚数"></div>
+          <button id="drop" class="primary">入れる</button>
+        </div>
+      </div>
+
+      <div id="result-panel" hidden>
+        <button id="again" class="primary">もう一回</button>
+        <div class="row">
+          <button id="share">結果をシェア</button>
+          <button id="home">タイトルへ</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

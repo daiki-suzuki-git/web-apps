@@ -1,0 +1,325 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { COINS } from '../core/coins.js';
+import { drawCoin, outlinePoints } from './coinArt.js';
+
+const R = 1.25; // コップの内側の半径
+const H = 3; // コップの高さ = 満水の高さ
+const DOME = 0.4; // 水面の盛り上がりの最大の高さ
+const COIN_T = 0.09;
+const FALL_FROM = H + 2.2;
+export const FALL_SECONDS = 0.38;
+const SINK_SECONDS = 1;
+const DROPLETS = 160;
+
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function coinPrototype(coin) {
+  const radius = 0.32 * Math.sqrt(coin.volume / 0.51);
+  const shape = new THREE.Shape(outlinePoints(coin.design.outline).map(([x, y]) => new THREE.Vector2(x * radius, y * radius)));
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: COIN_T - 0.03, bevelThickness: 0.015, bevelSize: 0.015, bevelOffset: -0.015, bevelSegments: 2, curveSegments: 1,
+  });
+  geometry.translate(0, 0, -COIN_T / 2 + 0.015);
+  geometry.rotateX(-Math.PI / 2);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  drawCoin(canvas.getContext('2d'), 256, coin, { clip: false });
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  map.repeat.setScalar(1 / (radius * 2)); // Extrude のUVは座標そのものなので 0〜1 に直す
+  map.offset.setScalar(0.5);
+  return {
+    geometry,
+    materials: [
+      new THREE.MeshStandardMaterial({ map, roughness: 0.45 }),
+      new THREE.MeshStandardMaterial({ color: coin.design.color, roughness: 0.4 }),
+    ],
+  };
+}
+
+/** 底から7枚ずつ積む */
+function restingPlace(index) {
+  const layer = Math.floor(index / 7);
+  const slot = index % 7;
+  const angle = (slot / 6) * Math.PI * 2 + layer * 0.5;
+  const radius = slot === 6 ? 0 : 0.8;
+  return new THREE.Vector3(Math.cos(angle) * radius, 0.06 + layer * (COIN_T + 0.012), Math.sin(angle) * radius);
+}
+
+export function createScene(canvas) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const scene = new THREE.Scene();
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.7;
+  pmrem.dispose();
+  const sun = new THREE.DirectionalLight('#fff4dd', 1.8);
+  sun.position.set(3, 7, 4);
+  scene.add(sun);
+
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
+  const orbit = { yaw: 0, pitch: 0.24 };
+
+  const table = new THREE.Mesh(
+    new THREE.CircleGeometry(2.3, 64),
+    new THREE.MeshStandardMaterial({ color: '#f3a65a', roughness: 0.9 }),
+  );
+  table.rotation.x = -Math.PI / 2;
+  table.position.y = -0.13;
+  scene.add(table);
+
+  const puddle = new THREE.Mesh(
+    new THREE.CircleGeometry(1, 64),
+    new THREE.MeshStandardMaterial({ color: '#58c4f5', roughness: 0.05, transparent: true, opacity: 0.65 }),
+  );
+  puddle.rotation.x = -Math.PI / 2;
+  puddle.position.y = -0.12;
+  scene.add(puddle);
+
+  const glass = new THREE.Mesh(
+    new THREE.LatheGeometry(
+      [[0, -0.12], [R + 0.05, -0.12], [R + 0.08, -0.04], [R + 0.08, H - 0.02], [R + 0.05, H + 0.015], [R + 0.01, H], [R + 0.01, 0], [0, 0]]
+        .map(([x, y]) => new THREE.Vector2(x, y)), 72,
+    ),
+    new THREE.MeshStandardMaterial({
+      color: '#e4f8ff', roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide,
+    }),
+  );
+  glass.renderOrder = 3;
+  scene.add(glass);
+
+  const water = new THREE.Mesh(
+    new THREE.CylinderGeometry(R, R, H, 72, 1, true).translate(0, H / 2, 0),
+    new THREE.MeshBasicMaterial({ color: '#38b6f0', transparent: true, opacity: 0.44, depthWrite: false }),
+  );
+  water.renderOrder = 1;
+  scene.add(water);
+
+  const surfaceGeometry = new THREE.RingGeometry(0.0001, R, 72, 26).rotateX(-Math.PI / 2);
+  const surface = new THREE.Mesh(
+    surfaceGeometry,
+    new THREE.MeshStandardMaterial({
+      color: '#1fa8ea', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.68, depthWrite: false, side: THREE.DoubleSide,
+    }),
+  );
+  surface.renderOrder = 2;
+  scene.add(surface);
+
+  const droplets = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(1, 10, 8),
+    new THREE.MeshStandardMaterial({ color: '#43bdf5', roughness: 0.1 }),
+    DROPLETS,
+  );
+  droplets.frustumCulled = false;
+  scene.add(droplets);
+  const drops = Array.from({ length: DROPLETS }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), size: 0, life: 0 }));
+  let nextDrop = 0;
+
+  const prototypes = new Map(COINS.map((c) => [c.value, coinPrototype(c)]));
+  const coinGroup = new THREE.Group();
+  scene.add(coinGroup);
+
+  let coins = [];
+  let ripples = [];
+  let bulge = 0;
+  let bulgeTarget = 0;
+  let tremble = 0;
+  let spill = -1; // 溢れ始めてからの秒数。-1 は溢れていない
+  let shake = 0;
+  let time = 0;
+
+  function emit(p, v, size, life) {
+    const d = drops[nextDrop];
+    nextDrop = (nextDrop + 1) % DROPLETS;
+    d.p.copy(p);
+    d.v.copy(v);
+    d.size = size;
+    d.life = life;
+  }
+
+  function splash(x, z, strength) {
+    ripples.push({ x, z, t: 0, amp: 0.1 * strength });
+    for (let i = 0; i < 6; i++) {
+      const a = Math.random() * Math.PI * 2;
+      emit(
+        new THREE.Vector3(x, H + bulge * DOME + 0.05, z),
+        new THREE.Vector3(Math.cos(a) * 0.5, 1.6 + Math.random(), Math.sin(a) * 0.5),
+        0.025 + Math.random() * 0.02, 0.45,
+      );
+    }
+  }
+
+  function updateCoins(dt) {
+    for (const c of coins) {
+      if (c.done) continue;
+      c.t += dt;
+      const surfaceY = H + c.bulge * DOME;
+      if (c.t < FALL_SECONDS) {
+        const k = c.t / FALL_SECONDS;
+        c.mesh.position.set(c.x, FALL_FROM + (surfaceY - FALL_FROM) * k * k, c.z);
+        c.mesh.rotation.set(0.5 * (1 - k), c.spin, 0.3 * (1 - k));
+        continue;
+      }
+      if (!c.splashed) {
+        c.splashed = true;
+        splash(c.x, c.z, c.strength);
+      }
+      const k = Math.min(1, (c.t - FALL_SECONDS) / SINK_SECONDS);
+      const sway = Math.sin(k * 9) * (1 - k);
+      c.mesh.position.set(
+        c.x + (c.rest.x - c.x) * k + sway * 0.1,
+        surfaceY + (c.rest.y - surfaceY) * (1 - (1 - k) ** 1.6),
+        c.z + (c.rest.z - c.z) * k,
+      );
+      c.mesh.rotation.set(sway * 0.5, c.spin + k * 1.5, sway * 0.4);
+      c.done = k === 1;
+    }
+  }
+
+  function updateSurface(dt) {
+    ripples = ripples.filter((r) => (r.t += dt) < 1.6);
+    bulge += (bulgeTarget - bulge) * (1 - Math.exp(-dt * (spill >= 0 ? 5 : 9)));
+    const wobble = tremble * (reducedMotion ? 0.003 : 0.009);
+    const pos = surfaceGeometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const r2 = (x * x + z * z) / (R * R);
+      let y = bulge * DOME * (1 - r2 * r2);
+      let wave = wobble * (Math.sin(x * 9 + time * 23) + Math.sin(z * 11 - time * 19));
+      for (const r of ripples) {
+        const d = Math.hypot(x - r.x, z - r.z);
+        wave += r.amp * Math.exp(-r.t * 3 - d * 1.2) * Math.sin(d * 13 - r.t * 17);
+      }
+      y += wave * (1 - r2);
+      pos.setY(i, H + y);
+    }
+    pos.needsUpdate = true;
+    surfaceGeometry.computeVertexNormals();
+  }
+
+  function updateSpill(dt) {
+    if (spill >= 0) {
+      spill += dt;
+      if (spill < 1.3) {
+        for (let i = 0; i < 3; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const speed = 0.5 + Math.random() * 0.9;
+          emit(
+            new THREE.Vector3(Math.cos(a) * (R + 0.1), H + 0.03, Math.sin(a) * (R + 0.1)),
+            new THREE.Vector3(Math.cos(a) * speed, 0.6 * Math.random(), Math.sin(a) * speed),
+            0.05 + Math.random() * 0.06, 1.2,
+          );
+        }
+      }
+    }
+    const size = spill < 0 ? 0 : 1.2 + 0.85 * Math.min(1, Math.max(0, spill - 0.4) / 1.6);
+    puddle.visible = size > 0;
+    puddle.scale.setScalar(size || 1);
+
+    const m = new THREE.Matrix4();
+    drops.forEach((d, i) => {
+      if (d.life > 0) {
+        d.life -= dt;
+        d.v.y -= 9.8 * dt;
+        d.p.addScaledVector(d.v, dt);
+        if (d.p.y < -0.12) d.life = 0;
+      }
+      const s = d.life > 0 ? d.size : 0;
+      m.makeScale(s, s, s).setPosition(d.p);
+      droplets.setMatrixAt(i, m);
+    });
+    droplets.instanceMatrix.needsUpdate = true;
+  }
+
+  function updateCamera(dt) {
+    shake = Math.max(0, shake - dt * 1.6);
+    // 縦長でも横長でもコップ全体が入る距離にする
+    const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const distance = Math.max(2.9 / half, 1.95 / (half * camera.aspect));
+    const target = new THREE.Vector3(0, 2.05, 0);
+    camera.position.set(
+      Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * distance,
+      target.y + Math.sin(orbit.pitch) * distance,
+      Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * distance,
+    );
+    if (!reducedMotion && shake > 0) {
+      camera.position.x += Math.sin(time * 70) * 0.06 * shake;
+      camera.position.y += Math.sin(time * 57) * 0.06 * shake;
+    }
+    camera.lookAt(target);
+  }
+
+  function resize() {
+    const { clientWidth: w, clientHeight: h } = canvas;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(canvas);
+  resize();
+
+  // ドラッグで回り込んで水面をのぞける
+  canvas.addEventListener('pointerdown', (e) => canvas.setPointerCapture(e.pointerId));
+  canvas.addEventListener('pointermove', (e) => {
+    if (!canvas.hasPointerCapture(e.pointerId)) return;
+    orbit.yaw -= e.movementX * 0.008;
+    orbit.pitch = THREE.MathUtils.clamp(orbit.pitch + e.movementY * 0.005, 0.04, 0.9);
+  });
+
+  let last = performance.now();
+  renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    time += dt;
+    updateCoins(dt);
+    updateSurface(dt);
+    updateSpill(dt);
+    updateCamera(dt);
+    renderer.render(scene, camera);
+  });
+
+  return {
+    reset() {
+      coinGroup.clear();
+      coins = [];
+      ripples = [];
+      for (const d of drops) d.life = 0;
+      bulge = bulgeTarget = 0;
+      tremble = 0;
+      spill = -1;
+      shake = 0;
+    },
+    /** 硬貨を落とす。FALL_SECONDS 後に着水する */
+    drop(value) {
+      const { geometry, materials } = prototypes.get(value);
+      const mesh = new THREE.Mesh(geometry, materials);
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * 0.45;
+      const coin = {
+        mesh, t: 0, done: false, splashed: false, bulge,
+        x: Math.cos(a) * r, z: Math.sin(a) * r, spin: Math.random() * 6,
+        strength: COINS.find((c) => c.value === value).volume / 0.5,
+        rest: restingPlace(coins.length),
+      };
+      mesh.position.set(coin.x, FALL_FROM, coin.z);
+      coins.push(coin);
+      coinGroup.add(mesh);
+    },
+    setWater(nextBulge, nextTremble) {
+      bulgeTarget = nextBulge;
+      tremble = nextTremble;
+    },
+    overflow() {
+      bulgeTarget = 0;
+      tremble = 0;
+      spill = 0;
+      shake = 1;
+    },
+  };
+}
