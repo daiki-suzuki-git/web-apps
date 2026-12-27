@@ -88,7 +88,6 @@ export function dropCoins(state, coins, aim) {
   return {
     steps,
     overflowed,
-    allIn: all.length === walletCount(createWallet()),
     state: {
       ...state,
       players,

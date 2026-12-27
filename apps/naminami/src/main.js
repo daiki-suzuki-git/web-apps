@@ -14,7 +14,6 @@ let lineup = [];
 let game = null;
 let session = 0; // 途中でやめたゲームの待ち処理を無効にするための番号
 let busy = false;
-let lastAllIn = false; // 決着の一手が漢気の全部入れだったか
 let people = 4;
 let chosen = {}; // これから入れる硬貨 { 額面: 枚数 }
 let lastTouched = 1; // 見本に出す硬貨
@@ -109,7 +108,7 @@ function render() {
   $('aim').classList.toggle('locked', locked);
   $('aim').inert = locked;
   $('drop').disabled = locked || total === 0;
-  $('drop').textContent = everything && total > 1 ? `漢気！${total}枚入れる` : total ? `${total}枚入れる` : '入れる';
+  $('drop').textContent = total ? `${total}枚入れる` : '入れる';
   scene.setPreview(locked ? null : lastTouched);
   if (!busy && game.status === 'playing') $('status').textContent = `${player.name}の番`;
 }
@@ -122,12 +121,12 @@ async function play(coins) {
   const id = session;
   const before = game;
   const rough = roughness(toCoreAim());
-  const { state, steps, overflowed, allIn } = dropCoins(before, coins, toCoreAim());
+  const { state, steps, overflowed } = dropCoins(before, coins, toCoreAim());
   const { name } = before.players[before.current];
   busy = true;
   chosen = {};
   render();
-  $('status').textContent = allIn ? `${name}、漢気の全部入れ！` : `${name}：${describe(coins)}`;
+  $('status').textContent = `${name}：${describe(coins)}`;
 
   const gap = steps.length > 4 ? 0.3 : 0.6;
   await Promise.all(steps.map(async (step, i) => {
@@ -151,11 +150,10 @@ async function play(coins) {
     await sleep(1.5);
     if (id !== session) return;
     busy = false;
-    showResult(allIn);
+    showResult();
     return;
   }
-  if (allIn) $('status').textContent = `${name}、漢気で耐えた！！`;
-  await sleep(allIn ? 2 : 0.8); // 水面を見守る間
+  await sleep(0.8); // 水面を見守る間
   if (id !== session) return;
   busy = false;
   nextTurn();
@@ -194,13 +192,11 @@ function summary() {
 
 function resultTitle() {
   const loser = game.players[game.loser];
-  if (lastAllIn && !loser.cpu) return `漢気、散る！ ${loser.name}の負け`;
   if (loser.cpu) return 'あなたの勝ち！';
   return game.players.some((p) => p.cpu) ? 'あふれた！ あなたの負け' : `あふれた！ ${loser.name}の負け`;
 }
 
-function showResult(allIn) {
-  lastAllIn = allIn;
+function showResult() {
   const { coins, total } = summary();
   $('result-title').textContent = resultTitle();
   $('result-detail').textContent = `${coins}枚目（合計${total.toLocaleString()}）であふれました`;

@@ -79,7 +79,7 @@ const MOTIFS = {
 };
 
 /** (x, y) を中心に、およそ半径 r の白いモチーフを描く */
-export function drawMotif(ctx, motif, x, y, r) {
+function drawMotif(ctx, motif, x, y, r) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(r, r);

@@ -10,7 +10,7 @@ export function spend(wallet, value, count) {
 }
 
 export function walletCount(wallet) {
-  return COINS.reduce((sum, c) => sum + wallet[c.value], 0);
+  return COINS.reduce((sum, c) => sum + (wallet[c.value] ?? 0), 0);
 }
 
 export function walletVolume(wallet) {

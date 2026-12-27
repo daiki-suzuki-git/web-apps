@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { COINS } from '../core/coins.js';
-import { drawCoin, drawMotif, outlinePoints } from './coinArt.js';
+import { drawCoin, outlinePoints } from './coinArt.js';
 
 const R = 1.25; // コップの内側の半径
 const H = 3; // コップの高さ = 満水の高さ
@@ -40,21 +40,7 @@ function coinPrototype(coin) {
   };
 }
 
-/** コップの側面に巻く柄。回したことが分かるよう、向きごとに違う絵にする */
-function printTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 2048;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  const step = canvas.width / COINS.length;
-  COINS.forEach((c, i) => drawMotif(ctx, c.design.motif, step * (i + 0.5), 128, 62));
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
-  return map;
-}
-
-/** 放射状のしま模様の敷物 */
+/** 放射状のしま模様の敷物。回したことが分かる目印にもなる */
 function matTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 512;
@@ -123,13 +109,6 @@ export function createScene(canvas) {
   );
   glass.renderOrder = 3;
   scene.add(glass);
-
-  const print = new THREE.Mesh(
-    new THREE.CylinderGeometry(R + 0.085, R + 0.085, (Math.PI * 2 * R) / 8, 72, 1, true).translate(0, H * 0.62, 0),
-    new THREE.MeshBasicMaterial({ map: printTexture(), transparent: true, opacity: 0.8, depthWrite: false }),
-  );
-  print.renderOrder = 4;
-  scene.add(print);
 
   const water = new THREE.Mesh(
     new THREE.CylinderGeometry(R, R, H, 72, 1, true).translate(0, H / 2, 0),
