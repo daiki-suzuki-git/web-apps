@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chooseMove } from '../src/core/cpu.js';
 import { GENTLE, createGame, dropCoins } from '../src/core/game.js';
+import { createWallet, walletCount } from '../src/core/wallet.js';
 import { randomCoins, seededRng } from './helpers.js';
 
 const pair = [{ name: 'A', cpu: true }, { name: 'B', cpu: true }];
@@ -24,13 +25,13 @@ describe('CPU', () => {
     expect(a).toEqual(b);
   });
 
-  it('ごくまれに漢気を見せる', () => {
+  it('ごくまれに全部入れてくる', () => {
     const rng = seededRng(5);
     let allIn = 0;
     for (let i = 0; i < 2000; i++) {
       const g = createGame({ players: pair, rng });
-      const { coins, aim } = chooseMove(g, rng);
-      if (dropCoins(g, coins, aim).allIn) allIn++;
+      const { coins } = chooseMove(g, rng);
+      if (walletCount(coins) === walletCount(createWallet())) allIn++;
     }
     expect(allIn).toBeGreaterThan(0);
     expect(allIn / 2000).toBeLessThan(0.08);

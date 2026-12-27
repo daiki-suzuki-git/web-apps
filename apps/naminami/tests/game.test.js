@@ -57,7 +57,7 @@ describe('限界値', () => {
   });
 });
 
-describe('漢気（1ターン目に全部入れる）', () => {
+describe('1ターン目に全部入れる', () => {
   it('大体溢れるが、1〜2割は耐える', () => {
     const games = 5000;
     const rng = seededRng(3);
@@ -70,13 +70,11 @@ describe('漢気（1ターン目に全部入れる）', () => {
     expect(survived / games).toBeLessThan(0.2);
   });
 
-  it('満タンの財布を一度に入れたときだけ漢気になる', () => {
-    expect(dropCoins(withLimit(100), createWallet(), GENTLE).allIn).toBe(true);
-    expect(dropCoins(withLimit(1), createWallet(), GENTLE).allIn).toBe(true);
-    expect(dropCoins(withLimit(100), { 1: 3 }, GENTLE).allIn).toBe(false);
-    const g = withLimit(100);
-    g.players[0].wallet = { ...EMPTY, 1: 1 };
-    expect(dropCoins(g, { 1: 1 }, GENTLE).allIn).toBe(false);
+  it('溢れさせた1枚で止まり、残りは財布に残る', () => {
+    const { state, steps } = dropCoins(withLimit(3), createWallet(), GENTLE);
+    expect(steps.at(-1).peak).toBeGreaterThan(3);
+    expect(steps.slice(0, -1).every((s) => s.peak <= 3)).toBe(true);
+    expect(walletCount(state.players[0].wallet)).toBe(walletCount(createWallet()) - steps.length);
   });
 
   it('耐えたら財布が空になり、以後の手番は回ってこない', () => {

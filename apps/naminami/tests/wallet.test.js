@@ -27,6 +27,10 @@ describe('お財布', () => {
     expect(() => spend(wallet, 500, wallet[500] + 1)).toThrow();
   });
 
+  it('一部の種類だけの選択も数えられる', () => {
+    expect(walletCount({ 5: 2 })).toBe(2);
+  });
+
   it('合計枚数と合計体積を計算する', () => {
     const wallet = { 1: 2, 5: 0, 10: 0, 50: 0, 100: 0, 500: 1 };
     const vol = (v) => COINS.find((c) => c.value === v).volume;
