@@ -78,6 +78,18 @@ const MOTIFS = {
   },
 };
 
+/** (x, y) を中心に、およそ半径 r の白いモチーフを描く */
+export function drawMotif(ctx, motif, x, y, r) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(r, r);
+  ctx.beginPath();
+  MOTIFS[motif](ctx);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+  ctx.restore();
+}
+
 /** size×size に面を描く。clip=false なら全面を塗る（3Dテクスチャ用） */
 export function drawCoin(ctx, size, coin, { clip = true } = {}) {
   const { color, motif, outline } = coin.design;
@@ -102,14 +114,7 @@ export function drawCoin(ctx, size, coin, { clip = true } = {}) {
   ctx.lineWidth = size * 0.03;
   ctx.stroke();
 
-  ctx.save();
-  ctx.translate(0, -r * 0.3);
-  ctx.scale(r * 0.36, r * 0.36);
-  ctx.beginPath();
-  MOTIFS[motif](ctx);
-  ctx.fillStyle = '#fff';
-  ctx.fill();
-  ctx.restore();
+  drawMotif(ctx, motif, 0, -r * 0.3, r * 0.36);
 
   ctx.fillStyle = '#17324d';
   ctx.font = `900 ${size * (coin.label.length > 2 ? 0.27 : 0.33)}px system-ui, sans-serif`;

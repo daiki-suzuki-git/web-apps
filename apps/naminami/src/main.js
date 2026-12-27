@@ -1,6 +1,6 @@
 import { COINS, getCoin } from './core/coins.js';
 import { chooseMove } from './core/cpu.js';
-import { MAX_PER_TURN, createGame, dropCoins, getBulge, getTremble } from './core/game.js';
+import { MAX_PLAYERS, MIN_PLAYERS, createGame, dropCoins, getBulge, getTremble, roughness } from './core/game.js';
 import { createWallet, walletCount } from './core/wallet.js';
 import { drawCoin } from './ui/coinArt.js';
 import { FALL_SECONDS, createScene } from './ui/scene.js';
@@ -8,35 +8,68 @@ import { playPlop, playSpill, setMuted, unlockAudio } from './ui/sound.js';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
-const HINTS = ['水面はおだやか', '水面がふるえてきた…', 'かなりあぶない！', 'もう限界かも！！'];
 
 const scene = createScene($('scene'));
 let lineup = [];
 let game = null;
 let session = 0; // 途中でやめたゲームの待ち処理を無効にするための番号
 let busy = false;
-let value = 1;
-let count = 1;
+let lastAllIn = false; // 決着の一手が漢気の全部入れだったか
+let people = 4;
+let chosen = {}; // これから入れる硬貨 { 額面: 枚数 }
+let lastTouched = 1; // 見本に出す硬貨
+const aim = { x: 0, z: 0, angle: 90 }; // x, z は -1〜1。画面の手前が z の正
 
-const coinButtons = COINS.map((coin) => {
-  const button = document.createElement('button');
+const chosenCount = () => Object.values(chosen).reduce((sum, n) => sum + n, 0);
+/** CPUの手番中も、手元には人間の財布を表示する */
+const owner = () => {
+  const player = game.players[game.current];
+  return player.cpu ? game.players.find((p) => !p.cpu) : player;
+};
+
+function choose(value, diff) {
+  const n = (chosen[value] ?? 0) + diff;
+  if (n < 0 || n > owner().wallet[value]) return;
+  chosen = { ...chosen, [value]: n };
+  lastTouched = value;
+  render();
+}
+
+const coinCards = COINS.map((coin) => {
+  const card = document.createElement('div');
+  card.className = 'coin';
+  const add = document.createElement('button');
+  add.className = 'add';
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 132;
   drawCoin(canvas.getContext('2d'), 132, coin);
-  const left = document.createElement('span');
-  button.append(canvas, left);
-  button.addEventListener('click', () => { value = coin.value; render(); });
-  $('coins').append(button);
-  return { coin, button, left };
+  const label = document.createElement('span');
+  add.append(canvas, label);
+  add.addEventListener('click', () => choose(coin.value, 1));
+  const remove = document.createElement('button');
+  remove.className = 'remove';
+  remove.textContent = '−';
+  remove.setAttribute('aria-label', `${coin.label}の硬貨を1枚減らす`);
+  remove.addEventListener('click', () => choose(coin.value, -1));
+  card.append(add, remove);
+  $('coins').append(card);
+  return { coin, card, add, remove, label };
 });
 
-const countButtons = Array.from({ length: MAX_PER_TURN }, (_, i) => {
-  const button = document.createElement('button');
-  button.textContent = `${i + 1}枚`;
-  button.addEventListener('click', () => { count = i + 1; render(); });
-  $('counts').append(button);
-  return button;
-});
+function applyAim() {
+  const dot = $('pad').firstElementChild;
+  dot.style.left = `${50 + aim.x * 36}%`;
+  dot.style.top = `${50 + aim.z * 36}%`;
+  $('angle').value = aim.angle;
+  scene.setAim(aim.x, aim.z, aim.angle);
+}
+
+function setPosition(x, z) {
+  const r = Math.max(1, Math.hypot(x, z));
+  aim.x = x / r;
+  aim.z = z / r;
+  applyAim();
+}
 
 function show(name) {
   for (const id of ['title', 'title-panel']) $(id).hidden = name !== 'title';
@@ -47,82 +80,103 @@ function show(name) {
 
 function render() {
   const player = game.players[game.current];
-  // CPUの手番中も、手元には人間の財布を表示する
-  const owner = player.cpu ? game.players.find((p) => !p.cpu) : player;
-  const locked = busy || player.cpu;
-  const { wallet } = owner;
-  if (!wallet[value]) value = COINS.find((c) => wallet[c.value])?.value ?? value;
-  count = Math.max(1, Math.min(count, wallet[value]));
+  const locked = busy || player.cpu || game.status !== 'playing';
+  const { wallet } = owner();
+  const total = chosenCount();
 
   $('players').replaceChildren(...game.players.map((p, i) => {
     const li = document.createElement('li');
+    const n = walletCount(p.wallet);
     li.classList.toggle('active', i === game.current);
+    li.classList.toggle('empty', n === 0);
     const small = document.createElement('small');
-    small.textContent = `残り${walletCount(p.wallet)}枚`;
+    small.textContent = `${n}枚`;
     li.append(p.name, small);
     return li;
   }));
-  for (const { coin, button, left } of coinButtons) {
-    const n = wallet[coin.value];
-    left.textContent = `×${n}`;
-    button.disabled = locked || n === 0;
-    button.setAttribute('aria-label', `${coin.label}の硬貨、残り${n}枚`);
-    button.setAttribute('aria-pressed', String(coin.value === value));
+  for (const { coin, card, add, remove, label } of coinCards) {
+    const have = wallet[coin.value];
+    const n = chosen[coin.value] ?? 0;
+    card.classList.toggle('chosen', n > 0);
+    label.textContent = `${n}/${have}`;
+    add.disabled = locked || n >= have;
+    add.setAttribute('aria-label', `${coin.label}の硬貨を1枚増やす。${have}枚中${n}枚を選択中`);
+    remove.disabled = locked || n === 0;
   }
-  countButtons.forEach((button, i) => {
-    button.disabled = locked || i + 1 > wallet[value];
-    button.setAttribute('aria-pressed', String(i + 1 === count));
-  });
-  $('drop').disabled = locked;
-  if (!busy && game.status === 'playing') $('status').textContent = `${player.name}の番　${HINTS[getTremble(game)]}`;
+  const everything = total > 0 && total === walletCount(wallet);
+  $('all').textContent = everything ? '選び直す' : '全部選ぶ';
+  $('all').disabled = locked;
+  $('aim').classList.toggle('locked', locked);
+  $('aim').inert = locked;
+  $('drop').disabled = locked || total === 0;
+  $('drop').textContent = everything && total > 1 ? `漢気！${total}枚入れる` : total ? `${total}枚入れる` : '入れる';
+  scene.setPreview(locked ? null : lastTouched);
+  if (!busy && game.status === 'playing') $('status').textContent = `${player.name}の番`;
 }
 
-async function play(move) {
+function describe(coins) {
+  return COINS.filter((c) => coins[c.value]).map((c) => `${c.label}×${coins[c.value]}`).join('　');
+}
+
+async function play(coins) {
   const id = session;
   const before = game;
-  const result = dropCoins(before, move.value, move.count);
+  const rough = roughness(toCoreAim());
+  const { state, steps, overflowed, allIn } = dropCoins(before, coins, toCoreAim());
+  const { name } = before.players[before.current];
   busy = true;
+  chosen = {};
   render();
-  $('status').textContent = `${before.players[before.current].name}：${move.value}を${move.count}枚`;
+  $('status').textContent = allIn ? `${name}、漢気の全部入れ！` : `${name}：${describe(coins)}`;
 
-  const { volume } = getCoin(move.value);
-  for (let i = 1; i <= result.dropped; i++) {
-    scene.drop(move.value);
+  const gap = steps.length > 4 ? 0.3 : 0.6;
+  await Promise.all(steps.map(async (step, i) => {
+    await sleep(i * gap);
+    if (id !== session) return;
+    scene.drop(step.value, rough);
     await sleep(FALL_SECONDS);
     if (id !== session) return;
-    playPlop(volume);
-    const during = { ...before, volume: before.volume + volume * i };
-    if (i === result.dropped && result.overflowed) break;
-    scene.setWater(getBulge(during), getTremble(during));
-    await sleep(0.25);
-    if (id !== session) return;
-  }
+    playPlop(getCoin(step.value).volume);
+    if (overflowed && i === steps.length - 1) return;
+    const during = { ...before, volume: step.volume };
+    scene.setWater(getBulge(during), getTremble(during), step.wave);
+  }));
+  if (id !== session) return;
 
-  game = result.state;
-  if (result.overflowed) {
+  game = state;
+  if (overflowed) {
     scene.overflow();
     playSpill();
     navigator.vibrate?.(300);
     await sleep(1.5);
     if (id !== session) return;
     busy = false;
-    showResult();
+    showResult(allIn);
     return;
   }
-  await sleep(0.5); // 揺れを見守る間
+  if (allIn) $('status').textContent = `${name}、漢気で耐えた！！`;
+  await sleep(allIn ? 2 : 0.8); // 水面を見守る間
   if (id !== session) return;
   busy = false;
-  value = 1;
-  count = 1;
   nextTurn();
 }
 
+const toCoreAim = () => ({ radius: Math.min(1, Math.hypot(aim.x, aim.z)), angle: aim.angle });
+
 async function nextTurn() {
+  chosen = {};
+  aim.angle = 90;
+  setPosition(0, 0);
   render();
   if (!game.players[game.current].cpu) return;
   const id = session;
   await sleep(1);
-  if (id === session) play(chooseMove(game));
+  if (id !== session) return;
+  const move = chooseMove(game);
+  const direction = Math.random() * Math.PI * 2;
+  aim.angle = move.aim.angle;
+  setPosition(Math.cos(direction) * move.aim.radius, Math.sin(direction) * move.aim.radius);
+  play(move.coins);
 }
 
 function summary() {
@@ -140,11 +194,13 @@ function summary() {
 
 function resultTitle() {
   const loser = game.players[game.loser];
+  if (lastAllIn && !loser.cpu) return `漢気、散る！ ${loser.name}の負け`;
   if (loser.cpu) return 'あなたの勝ち！';
   return game.players.some((p) => p.cpu) ? 'あふれた！ あなたの負け' : `あふれた！ ${loser.name}の負け`;
 }
 
-function showResult() {
+function showResult(allIn) {
+  lastAllIn = allIn;
   const { coins, total } = summary();
   $('result-title').textContent = resultTitle();
   $('result-detail').textContent = `${coins}枚目（合計${total.toLocaleString()}）であふれました`;
@@ -157,8 +213,7 @@ function start(players) {
   lineup = players;
   session++;
   busy = false;
-  value = 1;
-  count = 1;
+  lastTouched = 1;
   game = createGame({ players });
   scene.reset();
   show('play');
@@ -169,21 +224,47 @@ function toTitle() {
   session++;
   busy = false;
   scene.reset();
+  scene.setPreview(null);
   show('title');
 }
 
 document.addEventListener('pointerdown', unlockAudio);
 document.addEventListener('keydown', unlockAudio);
 
-for (const button of document.querySelectorAll('[data-start]')) {
-  button.addEventListener('click', () => {
-    const mode = button.dataset.start;
-    start(mode === 'cpu'
-      ? [{ name: 'あなた', cpu: false }, { name: 'CPU', cpu: true }]
-      : Array.from({ length: Number(mode) }, (_, i) => ({ name: `P${i + 1}`, cpu: false })));
-  });
+function setPeople(n) {
+  people = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, n));
+  $('people-count').textContent = `${people}人`;
+  $('fewer').disabled = people === MIN_PLAYERS;
+  $('more').disabled = people === MAX_PLAYERS;
 }
-$('drop').addEventListener('click', () => { if (!busy) play({ value, count }); });
+$('fewer').addEventListener('click', () => setPeople(people - 1));
+$('more').addEventListener('click', () => setPeople(people + 1));
+$('start-cpu').addEventListener('click', () => start([{ name: 'あなた', cpu: false }, { name: 'CPU', cpu: true }]));
+$('start-people').addEventListener('click', () => {
+  start(Array.from({ length: people }, (_, i) => ({ name: `P${i + 1}`, cpu: false })));
+});
+
+const pad = $('pad');
+const aimAt = (e) => {
+  const box = pad.getBoundingClientRect();
+  const half = box.width * 0.36;
+  setPosition((e.clientX - box.left - box.width / 2) / half, (e.clientY - box.top - box.height / 2) / half);
+};
+pad.addEventListener('pointerdown', (e) => { pad.setPointerCapture(e.pointerId); aimAt(e); });
+pad.addEventListener('pointermove', (e) => { if (pad.hasPointerCapture(e.pointerId)) aimAt(e); });
+pad.addEventListener('keydown', (e) => {
+  const move = { ArrowLeft: [-0.1, 0], ArrowRight: [0.1, 0], ArrowUp: [0, -0.1], ArrowDown: [0, 0.1] }[e.key];
+  if (!move) return;
+  e.preventDefault();
+  setPosition(aim.x + move[0], aim.z + move[1]);
+});
+$('angle').addEventListener('input', () => { aim.angle = Number($('angle').value); applyAim(); });
+$('all').addEventListener('click', () => {
+  const { wallet } = owner();
+  chosen = chosenCount() === walletCount(wallet) ? {} : { ...wallet };
+  render();
+});
+$('drop').addEventListener('click', () => { if (!busy && chosenCount()) play(chosen); });
 $('again').addEventListener('click', () => start([...lineup.slice(1), lineup[0]])); // 先手を交代する
 $('quit').addEventListener('click', toTitle);
 $('home').addEventListener('click', toTitle);
@@ -209,4 +290,6 @@ $('share').addEventListener('click', async () => {
   setTimeout(() => { $('share').textContent = '結果をシェア'; }, 1500);
 });
 
+setPeople(people);
+applyAim();
 show('title');

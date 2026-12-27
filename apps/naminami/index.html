@@ -11,39 +11,50 @@
   <body>
     <div id="stage">
       <canvas id="scene" aria-label="水で満たされたコップ"></canvas>
-      <header id="hud" hidden>
-        <button id="quit" class="icon-button" aria-label="タイトルに戻る">✕</button>
-        <ol id="players"></ol>
-      </header>
+      <div id="overlay">
+        <header id="hud" hidden>
+          <button id="quit" class="icon-button" aria-label="タイトルに戻る">✕</button>
+          <ol id="players"></ol>
+        </header>
+        <section id="title">
+          <h1>なみなみ</h1>
+          <p>順番に硬貨を入れて、<br />水をあふれさせた人が負け。</p>
+        </section>
+        <section id="result" hidden>
+          <h2 id="result-title"></h2>
+          <p id="result-detail"></p>
+        </section>
+      </div>
       <button id="mute" class="icon-button" aria-label="音を消す">♪</button>
       <p id="status" role="status" aria-live="polite" hidden></p>
-
-      <section id="title">
-        <h1>なみなみ</h1>
-        <p>順番に硬貨を入れて、<br />水をあふれさせた人が負け。</p>
-      </section>
-
-      <section id="result" hidden>
-        <h2 id="result-title"></h2>
-        <p id="result-detail"></p>
-      </section>
     </div>
 
     <div id="panel">
       <div id="title-panel">
-        <button class="primary" data-start="cpu">ひとりで（CPUと対戦）</button>
+        <button id="start-cpu" class="primary">ひとりで（CPUと対戦）</button>
         <div class="row">
-          <button data-start="2">2人</button>
-          <button data-start="3">3人</button>
-          <button data-start="4">4人</button>
+          <div id="people">
+            <button id="fewer" class="icon-button" aria-label="人数を減らす">−</button>
+            <output id="people-count"></output>
+            <button id="more" class="icon-button" aria-label="人数を増やす">＋</button>
+          </div>
+          <button id="start-people">みんなで遊ぶ</button>
         </div>
-        <p class="note">2〜4人は、1台を順番に回して遊びます。</p>
+        <p class="note">みんなで遊ぶときは、1台を順番に回します。</p>
       </div>
 
       <div id="play-panel" hidden>
         <div id="coins" role="group" aria-label="入れる硬貨"></div>
+        <div id="aim">
+          <div id="pad" role="group" tabindex="0" aria-label="入れる場所。矢印キーで動かせます"><i></i></div>
+          <div id="tilt">
+            <label for="angle">入れる角度</label>
+            <input id="angle" type="range" min="0" max="90" step="5" value="90" />
+            <div class="ends"><span>平ら</span><span>縦</span></div>
+          </div>
+        </div>
         <div class="row">
-          <div id="counts" role="group" aria-label="枚数"></div>
+          <button id="all">全部選ぶ</button>
           <button id="drop" class="primary">入れる</button>
         </div>
       </div>
