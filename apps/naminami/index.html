@@ -43,6 +43,16 @@
         <p class="note">みんなで遊ぶときは、1台を順番に回します。</p>
       </div>
 
+      <form id="setup-panel" autocomplete="off" hidden>
+        <h2>名前を入れてください</h2>
+        <p class="note">番号順に回ります。空欄のままでも遊べます。</p>
+        <div id="names"></div>
+        <div class="row">
+          <button id="back" type="button">もどる</button>
+          <button class="primary">はじめる</button>
+        </div>
+      </form>
+
       <div id="play-panel" hidden>
         <div id="coins" role="group" aria-label="入れる硬貨"></div>
         <div id="aim">
@@ -61,10 +71,7 @@
 
       <div id="result-panel" hidden>
         <button id="again" class="primary">もう一回</button>
-        <div class="row">
-          <button id="share">結果をシェア</button>
-          <button id="home">タイトルへ</button>
-        </div>
+        <button id="home">タイトルへ</button>
       </div>
     </div>
     <script type="module" src="/src/main.js"></script>

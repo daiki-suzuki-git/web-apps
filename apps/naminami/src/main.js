@@ -1,10 +1,11 @@
 import { COINS, getCoin } from './core/coins.js';
 import { chooseMove } from './core/cpu.js';
 import { MAX_PLAYERS, MIN_PLAYERS, createGame, dropCoins, getBulge, getTremble, roughness } from './core/game.js';
+import { MAX_NAME_LENGTH, normalizeNames } from './core/names.js';
 import { createWallet, walletCount } from './core/wallet.js';
 import { drawCoin } from './ui/coinArt.js';
 import { FALL_SECONDS, createScene } from './ui/scene.js';
-import { playPlop, playSpill, setMuted, unlockAudio } from './ui/sound.js';
+import { enableAudioOn, playPlop, playSpill, setMuted } from './ui/sound.js';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
@@ -72,9 +73,10 @@ function setPosition(x, z) {
 
 function show(name) {
   for (const id of ['title', 'title-panel']) $(id).hidden = name !== 'title';
+  $('setup-panel').hidden = name !== 'setup';
   for (const id of ['status', 'play-panel']) $(id).hidden = name !== 'play';
   for (const id of ['result', 'result-panel']) $(id).hidden = name !== 'result';
-  $('hud').hidden = name === 'title';
+  $('hud').hidden = name === 'title' || name === 'setup';
 }
 
 function render() {
@@ -224,8 +226,7 @@ function toTitle() {
   show('title');
 }
 
-document.addEventListener('pointerdown', unlockAudio);
-document.addEventListener('keydown', unlockAudio);
+enableAudioOn(document);
 
 function setPeople(n) {
   people = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, n));
@@ -236,9 +237,57 @@ function setPeople(n) {
 $('fewer').addEventListener('click', () => setPeople(people - 1));
 $('more').addEventListener('click', () => setPeople(people + 1));
 $('start-cpu').addEventListener('click', () => start([{ name: 'あなた', cpu: false }, { name: 'CPU', cpu: true }]));
+
+// 前回の名前を覚えておく。保存できない環境では毎回空欄から始める
+const NAMES_KEY = 'naminami:names';
+function loadNames() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(NAMES_KEY));
+    return Array.isArray(saved) ? saved.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+function saveNames(names) {
+  try {
+    localStorage.setItem(NAMES_KEY, JSON.stringify(names));
+  } catch { /* 保存できなくても遊べる */ }
+}
+const nameInputs = () => [...$('names').querySelectorAll('input')];
+
 $('start-people').addEventListener('click', () => {
-  start(Array.from({ length: people }, (_, i) => ({ name: `P${i + 1}`, cpu: false })));
+  const saved = loadNames();
+  $('names').replaceChildren(...Array.from({ length: people }, (_, i) => {
+    const label = document.createElement('label');
+    const number = document.createElement('span');
+    number.textContent = i + 1;
+    const input = document.createElement('input');
+    input.maxLength = MAX_NAME_LENGTH * 2; // 絵文字は2文字分。正確には開始時に切り詰める
+    input.placeholder = `P${i + 1}`;
+    input.value = saved[i] ?? '';
+    input.enterKeyHint = i === people - 1 ? 'done' : 'next';
+    input.setAttribute('aria-label', `${i + 1}番目の人の名前`);
+    label.append(number, input);
+    return label;
+  }));
+  show('setup');
 });
+$('names').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  e.preventDefault(); // 途中の欄で Enter を押してもゲームを始めない
+  const inputs = nameInputs();
+  const next = inputs[inputs.indexOf(e.target) + 1];
+  if (next) next.focus();
+  else e.target.blur();
+});
+$('setup-panel').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const typed = nameInputs().map((input) => input.value);
+  saveNames([...typed, ...loadNames().slice(typed.length)]);
+  document.activeElement?.blur();
+  start(normalizeNames(typed).map((name) => ({ name, cpu: false })));
+});
+$('back').addEventListener('click', toTitle);
 
 const pad = $('pad');
 const aimAt = (e) => {
@@ -268,22 +317,7 @@ $('mute').addEventListener('click', () => {
   const muted = $('mute').classList.toggle('off');
   setMuted(muted);
   $('mute').setAttribute('aria-label', muted ? '音を出す' : '音を消す');
-});
-$('share').addEventListener('click', async () => {
-  const { coins } = summary();
-  const text = `${resultTitle()}\n硬貨${coins}枚目でコップの水があふれた💧 #なみなみ`;
-  const url = location.href;
-  if (navigator.share) {
-    await navigator.share({ text, url }).catch(() => {}); // キャンセルは無視する
-    return;
-  }
-  try {
-    await navigator.clipboard.writeText(`${text}\n${url}`);
-    $('share').textContent = 'コピーしました';
-  } catch {
-    $('share').textContent = 'コピーできませんでした';
-  }
-  setTimeout(() => { $('share').textContent = '結果をシェア'; }, 1500);
+  playPlop(0.5); // 音が出ることをその場で確かめられる
 });
 
 setPeople(people);

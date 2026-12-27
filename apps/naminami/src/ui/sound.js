@@ -3,11 +3,21 @@ let muted = false;
 
 export const setMuted = (value) => { muted = value; };
 
-/** ブラウザの制限により、最初のタップ時に呼ぶ必要がある */
-export function unlockAudio() {
+function unlockAudio() {
   const Audio = window.AudioContext ?? window.webkitAudioContext;
   if (!ctx && Audio) ctx = new Audio();
-  if (ctx?.state === 'suspended') ctx.resume();
+  // 着信などで止まると、iOS では suspended ではなく interrupted になる
+  if (ctx && ctx.state !== 'running') ctx.resume();
+}
+
+/**
+ * 操作に合わせて音を有効にする。スマホのブラウザは指を離した時点の
+ * イベントでしか音を許可しないため、pointerdown や touchstart は使えない。
+ */
+export function enableAudioOn(target) {
+  for (const type of ['touchend', 'click', 'keydown']) {
+    target.addEventListener(type, unlockAudio, { capture: true });
+  }
 }
 
 function tone(from, to, duration, gain) {
@@ -27,7 +37,7 @@ function tone(from, to, duration, gain) {
 export function playPlop(volume) {
   if (!ctx || muted) return;
   const base = 420 / volume ** 0.6;
-  tone(base, base * 2.1, 0.13, 0.25);
+  tone(base, base * 2.1, 0.16, 0.6);
 }
 
 export function playSpill() {
