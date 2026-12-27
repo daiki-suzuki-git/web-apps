@@ -85,6 +85,9 @@ function render() {
   const { wallet } = owner();
   const total = chosenCount();
 
+  // 4人以上は2段に分けて、名前を読めるようにする
+  const n = game.players.length;
+  $('players').style.setProperty('--columns', n > 3 ? Math.ceil(n / 2) : n);
   $('players').replaceChildren(...game.players.map((p, i) => {
     const li = document.createElement('li');
     const n = walletCount(p.wallet);

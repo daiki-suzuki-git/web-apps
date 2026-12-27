@@ -2,7 +2,7 @@ import { COINS } from './coins.js';
 import { createWallet, spend, walletCount } from './wallet.js';
 
 export const MIN_PLAYERS = 2;
-export const MAX_PLAYERS = 10;
+export const MAX_PLAYERS = 6;
 /**
  * あふれる限界 (cm³) の範囲。人数によらず同じコップを使う。
  * 財布1つ分の体積 (約7.6) を少し上回る所までなので、全部入れても約15%は耐える。

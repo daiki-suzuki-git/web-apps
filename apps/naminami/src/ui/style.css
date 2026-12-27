@@ -34,7 +34,7 @@ button:disabled { opacity: 0.35; cursor: default; }
 #hud button { pointer-events: auto; }
 #mute { position: absolute; top: max(10px, env(safe-area-inset-top)); right: 12px; }
 #mute.off { text-decoration: line-through; opacity: 0.6; }
-#players { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(40px, 1fr)); gap: 4px; flex: 1; min-width: 0; max-width: 560px; }
+#players { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--columns, 2), minmax(0, 1fr)); gap: 4px; flex: 1; min-width: 0; max-width: 560px; }
 #players li {
   min-width: 0; padding: 3px 0; border-radius: 10px;
   background: var(--card); border: 2px solid var(--line); font-size: 12px; line-height: 1.3;
