@@ -9,3 +9,10 @@ export function seededRng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+/** 1種類をランダムな枚数だけ選ぶ */
+export function randomCoins(wallet, rng) {
+  const values = Object.keys(wallet).filter((v) => wallet[v] > 0);
+  const value = values[Math.floor(rng() * values.length)];
+  return { [value]: 1 + Math.floor(rng() * wallet[value]) };
+}
