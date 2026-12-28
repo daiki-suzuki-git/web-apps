@@ -60,6 +60,7 @@ button:disabled { opacity: 0.35; cursor: default; }
 .row { display: flex; gap: 10px; }
 .row > button { flex: 1; }
 .note { font-size: 13px; text-align: center; }
+.note a { color: inherit; }
 
 #people { flex: 1; display: flex; align-items: center; justify-content: space-between; }
 #people output { font-weight: 700; font-size: 20px; }
